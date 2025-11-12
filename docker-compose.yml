@@ -1,13 +1,26 @@
+version: "3.9"
+
 services:
   valkey-shard1:
     image: valkey/valkey:7.2-alpine
+    container_name: valkey-shard1
     ports:
       - "6379:6379"
+      - "16379:16379"
     volumes:
       - valkey_shard1_data:/data
-    command: valkey-server --port 6379 --cluster-enabled yes --cluster-config-file nodes-6379.conf --cluster-node-timeout 5000 --appendonly yes
+    command: >
+      valkey-server
+        --port 6379
+        --cluster-enabled yes
+        --cluster-config-file nodes-6379.conf
+        --cluster-node-timeout 5000
+        --appendonly yes
+        --cluster-announce-ip 172.20.0.20
+        --cluster-announce-port 6379
+        --cluster-announce-bus-port 16379
     healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      test: ["CMD", "valkey-cli", "-p", "6379", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -18,11 +31,22 @@ services:
 
   valkey-shard2:
     image: valkey/valkey:7.2-alpine
+    container_name: valkey-shard2
     ports:
       - "6380:6380"
+      - "16380:16380"
     volumes:
       - valkey_shard2_data:/data
-    command: valkey-server --port 6380 --cluster-enabled yes --cluster-config-file nodes-6380.conf --cluster-node-timeout 5000 --appendonly yes
+    command: >
+      valkey-server
+        --port 6380
+        --cluster-enabled yes
+        --cluster-config-file nodes-6380.conf
+        --cluster-node-timeout 5000
+        --appendonly yes
+        --cluster-announce-ip 172.20.0.21
+        --cluster-announce-port 6380
+        --cluster-announce-bus-port 16380
     healthcheck:
       test: ["CMD", "valkey-cli", "-p", "6380", "ping"]
       interval: 5s
@@ -35,11 +59,22 @@ services:
 
   valkey-shard3:
     image: valkey/valkey:7.2-alpine
+    container_name: valkey-shard3
     ports:
       - "6381:6381"
+      - "16381:16381"
     volumes:
       - valkey_shard3_data:/data
-    command: valkey-server --port 6381 --cluster-enabled yes --cluster-config-file nodes-6381.conf --cluster-node-timeout 5000 --appendonly yes
+    command: >
+      valkey-server
+        --port 6381
+        --cluster-enabled yes
+        --cluster-config-file nodes-6381.conf
+        --cluster-node-timeout 5000
+        --appendonly yes
+        --cluster-announce-ip 172.20.0.22
+        --cluster-announce-port 6381
+        --cluster-announce-bus-port 16381
     healthcheck:
       test: ["CMD", "valkey-cli", "-p", "6381", "ping"]
       interval: 5s
@@ -52,6 +87,7 @@ services:
 
   valkey-cluster-init:
     image: valkey/valkey:7.2-alpine
+    container_name: valkey-cluster-init
     depends_on:
       valkey-shard1:
         condition: service_healthy
@@ -79,38 +115,6 @@ services:
         valkey-cli -c -h 172.20.0.20 -p 6379 cluster info
       "
     restart: "no"
-
-  data-monitor:
-    image: valkey/valkey:7.2-alpine
-    container_name: shard-data-monitor
-    depends_on:
-      bridge:
-        condition: service_started
-    networks:
-      bridge_network:
-        ipv4_address: 172.20.0.60
-    command: >
-      sh -c "
-        echo 'Monitoring data distribution across shards...' &&
-        sleep 30 &&
-        while true; do
-          echo '=== Data Distribution Report ===' &&
-          echo 'Shard 1 (172.20.0.20:6379):' &&
-          valkey-cli -h 172.20.0.20 -p 6379 info keyspace &&
-          valkey-cli -h 172.20.0.20 -p 6379 dbsize &&
-          echo 'Shard 2 (172.20.0.21:6380):' &&
-          valkey-cli -h 172.20.0.21 -p 6380 info keyspace &&
-          valkey-cli -h 172.20.0.21 -p 6380 dbsize &&
-          echo 'Shard 3 (172.20.0.22:6381):' &&
-          valkey-cli -h 172.20.0.22 -p 6381 info keyspace &&
-          valkey-cli -h 172.20.0.22 -p 6381 dbsize &&
-          echo 'Cluster Info:' &&
-          valkey-cli -c -h 172.20.0.20 -p 6379 cluster info &&
-          echo '==============================' &&
-          sleep 60
-        done
-      "
-    restart: unless-stopped
 
 volumes:
   valkey_shard1_data:
